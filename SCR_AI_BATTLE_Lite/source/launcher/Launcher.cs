@@ -21,6 +21,12 @@ using System.Windows.Forms;
 
 namespace ScrAiBattleLauncher
 {
+    internal enum UiLanguage
+    {
+        Chinese,
+        English
+    }
+
     internal enum BotKind
     {
         AiModuleDll,
@@ -585,6 +591,15 @@ namespace ScrAiBattleLauncher
         private readonly Button _openLogs = new Button();
         private readonly Label _status = new Label();
         private readonly TextBox _log = new TextBox();
+        private readonly ComboBox _languageBox = new ComboBox();
+        private Label _titleLabel;
+        private Label _subtitleLabel;
+        private GroupBox _botGroup;
+        private Label _botLabel;
+        private Button _botBrowse;
+        private GroupBox _gameGroup;
+        private Label _gameLabel;
+        private Button _gameBrowse;
         private readonly List<Process> _runners = new List<Process>();
         private readonly List<Process> _clients = new List<Process>();
         private readonly Dictionary<Process, string> _runnerWorkspaces = new Dictionary<Process, string>();
@@ -594,6 +609,8 @@ namespace ScrAiBattleLauncher
         private readonly HashSet<string> _activeClientWorkspaces = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private PendingClient _pendingClient;
         private bool _starting;
+        private bool _restoring;
+        private UiLanguage _languageMode = UiLanguage.Chinese;
         private RuntimeInfo _runtime;
 
         private sealed class PendingClient
@@ -655,26 +672,42 @@ namespace ScrAiBattleLauncher
             header.Height = 88;
             header.BackColor = Color.FromArgb(24, 40, 59);
             Controls.Add(header);
-            Label title = new Label();
-            title.Text = "SCR AI Battle 1.0";
-            title.ForeColor = Color.White;
-            title.Font = new Font("Microsoft YaHei UI", 17F, FontStyle.Bold, GraphicsUnit.Point);
-            title.AutoSize = true;
-            title.Location = new Point(22, 9);
-            header.Controls.Add(title);
-            Label subtitle = new Label();
-            subtitle.Text = "选择机器人目录与重制版根目录，自动拉起游戏并加载 BWAPI 4.4 DLL 或 EXE/JAR 客户端";
-            subtitle.ForeColor = Color.FromArgb(202, 216, 232);
-            subtitle.AutoSize = true;
-            subtitle.Location = new Point(24, 51);
-            header.Controls.Add(subtitle);
+            _titleLabel = new Label();
+            _titleLabel.Text = "SCR AI Battle 1.0";
+            _titleLabel.ForeColor = Color.White;
+            _titleLabel.Font = new Font("Microsoft YaHei UI", 17F, FontStyle.Bold, GraphicsUnit.Point);
+            _titleLabel.AutoSize = true;
+            _titleLabel.Location = new Point(22, 9);
+            header.Controls.Add(_titleLabel);
+            _subtitleLabel = new Label();
+            _subtitleLabel.Text = "";
+            _subtitleLabel.ForeColor = Color.FromArgb(202, 216, 232);
+            _subtitleLabel.AutoSize = true;
+            _subtitleLabel.Location = new Point(24, 51);
+            header.Controls.Add(_subtitleLabel);
+            _languageBox.DropDownStyle = ComboBoxStyle.DropDownList;
+            _languageBox.Items.AddRange(new object[] { "中文", "English" });
+            _languageBox.SelectedIndex = 0;
+            _languageBox.Location = new Point(628, 18);
+            _languageBox.Size = new Size(108, 26);
+            _languageBox.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            _languageBox.SelectedIndexChanged += delegate
+            {
+                if (_restoring) return;
+                _languageMode = _languageBox.SelectedIndex == 1 ? UiLanguage.English : UiLanguage.Chinese;
+                ApplyLanguage();
+                SaveSelections();
+            };
+            header.Controls.Add(_languageBox);
 
-            GroupBox botGroup = MakeGroup("机器人目录", 18, 104, 724, 150);
-            Label botLabel = MakeLabel("包含 bwapi-data\\AI 或 bwapi-data\\bin 的目录", 16, 26);
-            botGroup.Controls.Add(botLabel);
+            _botGroup = MakeGroup("", 18, 104, 724, 150);
+            GroupBox botGroup = _botGroup;
+            _botLabel = MakeLabel("", 16, 26);
+            botGroup.Controls.Add(_botLabel);
             ConfigurePathBox(_botRoot, 16, 48, 588);
             botGroup.Controls.Add(_botRoot);
-            Button botBrowse = MakeBrowse("浏览...", 614, 46, 94);
+            _botBrowse = MakeBrowse("", 614, 46, 94);
+            Button botBrowse = _botBrowse;
             botBrowse.Click += delegate { BrowseBot(); };
             botGroup.Controls.Add(botBrowse);
             _botInfo.Text = "尚未选择机器人目录";
@@ -690,11 +723,14 @@ namespace ScrAiBattleLauncher
             botGroup.Controls.Add(_bots);
             Controls.Add(botGroup);
 
-            GroupBox gameGroup = MakeGroup("星际争霸：重制版目录", 18, 264, 724, 126);
-            gameGroup.Controls.Add(MakeLabel("可选择安装根目录，或直接选择 x86_64 / x86 目录", 16, 26));
+            _gameGroup = MakeGroup("", 18, 264, 724, 126);
+            GroupBox gameGroup = _gameGroup;
+            _gameLabel = MakeLabel("", 16, 26);
+            gameGroup.Controls.Add(_gameLabel);
             ConfigurePathBox(_gameRoot, 16, 48, 588);
             gameGroup.Controls.Add(_gameRoot);
-            Button gameBrowse = MakeBrowse("浏览...", 614, 46, 94);
+            _gameBrowse = MakeBrowse("", 614, 46, 94);
+            Button gameBrowse = _gameBrowse;
             gameBrowse.Click += delegate { BrowseGame(); };
             gameGroup.Controls.Add(gameBrowse);
             _gameInfo.Text = "尚未选择游戏目录";
@@ -712,7 +748,7 @@ namespace ScrAiBattleLauncher
             _windowed.Location = new Point(400, 402);
             _windowed.AutoSize = true;
             _windowed.Checked = true;
-            _windowed.CheckedChanged += delegate { SaveSelections(); };
+            _windowed.CheckedChanged += delegate { if (!_restoring) SaveSelections(); };
             Controls.Add(_windowed);
 
             _launch.Text = "启动";
@@ -754,6 +790,7 @@ namespace ScrAiBattleLauncher
             _log.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
             Controls.Add(_log);
 
+            ApplyLanguage();
             Load += delegate { StaleClientCleanup.Run(); RestoreSelections(); };
             FormClosing += OnClosing;
         }
@@ -800,11 +837,85 @@ namespace ScrAiBattleLauncher
             return button;
         }
 
+        private string L(string chinese, string english)
+        {
+            return _languageMode == UiLanguage.English ? english : chinese;
+        }
+
+        private void ApplyLanguage()
+        {
+            Text = L("SCR AI Battle 1.0 启动器", "SCR AI Battle 1.0 Launcher");
+            _titleLabel.Text = "SCR AI Battle 1.0";
+            _subtitleLabel.Text = L(
+                "选择机器人目录与重制版根目录，自动拉起游戏并加载 BWAPI 4.4 DLL 或 EXE/JAR 客户端",
+                "Select bot and game folders; launch BWAPI 4.4 DLL or EXE/JAR bots");
+            _botGroup.Text = L("机器人目录", "Bot directory");
+            _botLabel.Text = L("包含 bwapi-data\\AI 或 bwapi-data\\bin 的目录", "Folder containing bwapi-data\\AI or bwapi-data\\bin");
+            _botBrowse.Text = L("浏览...", "Browse...");
+            _gameGroup.Text = L("星际争霸：重制版目录", "StarCraft: Remastered directory");
+            _gameLabel.Text = L("可选择安装根目录，或直接选择 x86_64 / x86 目录", "Select install root, or the x86_64 / x86 folder");
+            _gameBrowse.Text = L("浏览...", "Browse...");
+            _multi.Text = L("允许多开（已有游戏进程时启动独立实例）", "Allow multiple instances when another game is running");
+            _windowed.Text = L("以窗口化方式打开", "Open in windowed mode");
+            _launch.Text = L("启动", "Start");
+            _openLogs.Text = L("打开日志目录", "Open logs");
+            _languageBox.AccessibleName = L("界面语言", "Interface language");
+            RefreshSelectionInfo();
+            UpdateStatus();
+        }
+
+        private void RefreshSelectionInfo()
+        {
+            if (string.IsNullOrEmpty(_botRoot.Text))
+            {
+                _botInfo.Text = L("尚未选择机器人目录", "No bot directory selected");
+                _botInfo.ForeColor = Color.FromArgb(92, 105, 120);
+            }
+            else if (_bots.Items.Count > 0)
+            {
+                int dllCount = _bots.Items.OfType<BotCandidate>().Count(x => x.Kind == BotKind.AiModuleDll);
+                int clientCount = _bots.Items.Count - dllCount;
+                _botInfo.Text = string.Format(L(
+                    "检测到 {0} 个机器人：DLL {1}，EXE/JAR 客户端 {2}",
+                    "Detected {0} bots: {1} DLL, {2} EXE/JAR clients"), _bots.Items.Count, dllCount, clientCount);
+                _botInfo.ForeColor = Color.FromArgb(35, 128, 84);
+            }
+            else
+            {
+                _botInfo.Text = L(
+                    "未找到可注入的 32 位 BWAPI DLL，也未找到 bwapi-data\\AI 或 bin 下的 EXE/JAR 客户端",
+                    "No injectable 32-bit BWAPI DLL or EXE/JAR client was found in bwapi-data\\AI or bin");
+                _botInfo.ForeColor = Color.FromArgb(194, 65, 65);
+            }
+            if (string.IsNullOrEmpty(_gameRoot.Text))
+            {
+                _gameInfo.Text = L("尚未选择游戏目录", "No game directory selected");
+                _gameInfo.ForeColor = Color.FromArgb(92, 105, 120);
+            }
+            else
+            {
+                string exe = GameLocator.Resolve(_gameRoot.Text);
+                if (exe != null)
+                {
+                    _gameInfo.Text = "StarCraft.exe: " + exe;
+                    _gameInfo.ForeColor = Color.FromArgb(35, 128, 84);
+                }
+                else
+                {
+                    _gameInfo.Text = L(
+                        "该目录中未找到 StarCraft.exe（支持根目录、x86_64 或 x86）",
+                        "StarCraft.exe was not found (install root, x86_64 or x86 is supported)");
+                    _gameInfo.ForeColor = Color.FromArgb(194, 65, 65);
+                }
+            }
+        }
+
         private void RestoreSelections()
         {
             string bot = "";
             string game = "";
             bool windowed = true;
+            string language = "Chinese";
             try
             {
                 if (File.Exists(Paths.SettingsFile))
@@ -813,9 +924,17 @@ namespace ScrAiBattleLauncher
                     if (lines.Length > 0) bot = Encoding.UTF8.GetString(Convert.FromBase64String(lines[0]));
                     if (lines.Length > 1) game = Encoding.UTF8.GetString(Convert.FromBase64String(lines[1]));
                     if (lines.Length > 2) Boolean.TryParse(lines[2], out windowed);
+                    if (lines.Length > 3) language = lines[3].Trim();
                 }
             }
             catch { }
+            _languageMode = string.Equals(language, "English", StringComparison.OrdinalIgnoreCase)
+                ? UiLanguage.English : UiLanguage.Chinese;
+            _restoring = true;
+            _languageBox.SelectedIndex = _languageMode == UiLanguage.English ? 1 : 0;
+            _windowed.Checked = windowed;
+            _restoring = false;
+            ApplyLanguage();
             if (Directory.Exists(bot)) SetBotDirectory(bot);
             if (Directory.Exists(game)) SetGameDirectory(game);
             else
@@ -823,7 +942,6 @@ namespace ScrAiBattleLauncher
                 string detected = GameLocator.AutoDetectRoot();
                 if (!string.IsNullOrEmpty(detected)) SetGameDirectory(detected);
             }
-            _windowed.Checked = windowed;
             UpdateStatus();
         }
 
@@ -834,7 +952,7 @@ namespace ScrAiBattleLauncher
                 Paths.EnsureDirectories();
                 string a = Convert.ToBase64String(Encoding.UTF8.GetBytes(_botRoot.Text));
                 string b = Convert.ToBase64String(Encoding.UTF8.GetBytes(_gameRoot.Text));
-                File.WriteAllLines(Paths.SettingsFile, new[] { a, b, _windowed.Checked ? "True" : "False" }, Encoding.ASCII);
+                File.WriteAllLines(Paths.SettingsFile, new[] { a, b, _windowed.Checked ? "True" : "False", _languageMode == UiLanguage.English ? "English" : "Chinese" }, Encoding.ASCII);
             }
             catch { }
         }
@@ -843,7 +961,7 @@ namespace ScrAiBattleLauncher
         {
             using (FolderBrowserDialog dialog = new FolderBrowserDialog())
             {
-                dialog.Description = "选择机器人目录（例如包含 bwapi-data 的目录）";
+                dialog.Description = L("选择机器人目录（例如包含 bwapi-data 的目录）", "Select a bot directory (for example one containing bwapi-data)");
                 dialog.ShowNewFolderButton = false;
                 if (Directory.Exists(_botRoot.Text)) dialog.SelectedPath = _botRoot.Text;
                 if (dialog.ShowDialog(this) == DialogResult.OK) SetBotDirectory(dialog.SelectedPath);
@@ -856,19 +974,8 @@ namespace ScrAiBattleLauncher
             _bots.Items.Clear();
             List<BotCandidate> found = BotDiscovery.Find(_botRoot.Text);
             foreach (BotCandidate candidate in found) _bots.Items.Add(candidate);
-            if (_bots.Items.Count > 0)
-            {
-                _bots.SelectedIndex = 0;
-                int dllCount = found.Count(x => x.Kind == BotKind.AiModuleDll);
-                int clientCount = found.Count - dllCount;
-                _botInfo.Text = string.Format("检测到 {0} 个机器人：DLL {1}，EXE/JAR 客户端 {2}", found.Count, dllCount, clientCount);
-                _botInfo.ForeColor = Color.FromArgb(35, 128, 84);
-            }
-            else
-            {
-                _botInfo.Text = "未找到可注入的 32 位 BWAPI DLL，也未找到 bwapi-data\\AI 或 bin 下的 EXE/JAR 客户端";
-                _botInfo.ForeColor = Color.FromArgb(194, 65, 65);
-            }
+            if (_bots.Items.Count > 0) _bots.SelectedIndex = 0;
+            RefreshSelectionInfo();
             SaveSelections();
             UpdateStatus();
         }
@@ -877,7 +984,7 @@ namespace ScrAiBattleLauncher
         {
             using (FolderBrowserDialog dialog = new FolderBrowserDialog())
             {
-                dialog.Description = "选择星际争霸：重制版安装根目录（包含 x86_64 或 StarCraft.exe）";
+                dialog.Description = L("选择星际争霸：重制版安装根目录（包含 x86_64 或 StarCraft.exe）", "Select the StarCraft: Remastered install folder (containing x86_64 or StarCraft.exe)");
                 dialog.ShowNewFolderButton = false;
                 if (Directory.Exists(_gameRoot.Text)) dialog.SelectedPath = _gameRoot.Text;
                 if (dialog.ShowDialog(this) == DialogResult.OK) SetGameDirectory(dialog.SelectedPath);
@@ -887,17 +994,7 @@ namespace ScrAiBattleLauncher
         private void SetGameDirectory(string directory)
         {
             _gameRoot.Text = Path.GetFullPath(directory);
-            string exe = GameLocator.Resolve(_gameRoot.Text);
-            if (exe != null)
-            {
-                _gameInfo.Text = "StarCraft.exe：" + exe;
-                _gameInfo.ForeColor = Color.FromArgb(35, 128, 84);
-            }
-            else
-            {
-                _gameInfo.Text = "该目录中未找到 StarCraft.exe（支持根目录、x86_64 或 x86）";
-                _gameInfo.ForeColor = Color.FromArgb(194, 65, 65);
-            }
+            RefreshSelectionInfo();
             SaveSelections();
             UpdateStatus();
         }
@@ -908,10 +1005,11 @@ namespace ScrAiBattleLauncher
             bool ready = SelectedBot() != null && GameLocator.Resolve(_gameRoot.Text) != null;
             _launch.Enabled = ready && !_starting;
             _launch.BackColor = ready ? Color.FromArgb(23, 119, 255) : Color.FromArgb(160, 172, 186);
-            if (_starting && _pendingClient != null) SetStatus("正在等待机器人连接...", Color.FromArgb(20, 105, 210));
-            else if (_starting) SetStatus("正在启动游戏并加载机器人...", Color.FromArgb(20, 105, 210));
-            else if (active > 0) SetStatus("运行中（" + active + "）", Color.FromArgb(20, 105, 210));
-            else if (ready) SetStatus("就绪", Color.FromArgb(48, 128, 88));
+            if (_starting && _pendingClient != null) SetStatus(L("正在等待机器人连接...", "Waiting for bot connection..."), Color.FromArgb(20, 105, 210));
+            else if (_starting) SetStatus(L("正在启动游戏并加载机器人...", "Starting game and bot..."), Color.FromArgb(20, 105, 210));
+            else if (active > 0) SetStatus(L("运行中（" + active + "）", "Running (" + active + ")"), Color.FromArgb(20, 105, 210));
+            else if (ready) SetStatus(L("就绪", "Ready"), Color.FromArgb(48, 128, 88));
+            else SetStatus(L("就绪", "Ready"), Color.FromArgb(92, 105, 120));
         }
 
         private int ActiveRunnerCount()
@@ -988,10 +1086,10 @@ namespace ScrAiBattleLauncher
             bool existingGame = ActiveRunnerCount() > 0 || Process.GetProcessesByName("StarCraft").Length > 0;
             if (existingGame && !_multi.Checked)
             {
-                SetStatus("已有游戏在运行，请勾选“允许多开”", Color.FromArgb(194, 65, 65));
+                SetStatus(L("已有游戏在运行，请勾选“允许多开”", "A game is already running; enable Allow multiple instances"), Color.FromArgb(194, 65, 65));
                 MessageBox.Show(this,
-                    "检测到已有星际争霸进程正在运行。\n\n如果要同时启动另一个独立游戏实例，请先勾选“允许多开”。",
-                    "需要勾选“允许多开”", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    L("检测到已有星际争霸进程正在运行。\n\n如果要同时启动另一个独立游戏实例，请先勾选“允许多开”。", "A StarCraft process is already running.\n\nSelect Allow multiple instances before launching another independent game."),
+                    L("需要勾选“允许多开”", "Allow multiple instances required"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
             bool isClient = bot.IsClient;
@@ -1011,7 +1109,7 @@ namespace ScrAiBattleLauncher
                     {
                         string original = working;
                         working = CreateIsolatedClientWorkspace(bot, original);
-                        AppendLog("[isolated] 并发客户端使用独立工作目录：" + working);
+                        AppendLog(L("[isolated] 并发客户端使用独立工作目录：", "[isolated] Using a separate workspace for the concurrent client: ") + working);
                     }
                     _activeClientWorkspaces.Add(working);
                     _workspaceRefCounts[working] = (_workspaceRefCounts.ContainsKey(working) ? _workspaceRefCounts[working] : 0) + 1;
@@ -1095,7 +1193,7 @@ namespace ScrAiBattleLauncher
                     {
                         if (!pending.WaitForInjection(90000))
                         {
-                            try { if (!IsDisposed) BeginInvoke(new Action(delegate { CompleteClientLaunch(pending, false, "等待 BWRAPI 服务器注入超时或游戏已退出"); })); }
+                            try { if (!IsDisposed) BeginInvoke(new Action(delegate { CompleteClientLaunch(pending, false, L("等待 BWRAPI 服务器注入超时或游戏已退出", "Timed out waiting for BWRAPI server injection, or the game exited")); })); }
                             catch { }
                             return;
                         }
@@ -1122,8 +1220,8 @@ namespace ScrAiBattleLauncher
                 _pendingClient = null;
                 _starting = false;
                 AppendLog("[error] " + error.Message);
-                SetStatus("启动失败", Color.FromArgb(194, 65, 65));
-                MessageBox.Show(this, error.Message, "启动失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                SetStatus(L("启动失败", "Launch failed"), Color.FromArgb(194, 65, 65));
+                MessageBox.Show(this, error.Message, L("启动失败", "Launch failed"), MessageBoxButtons.OK, MessageBoxIcon.Error);
                 UpdateStatus();
             }
         }
@@ -1157,7 +1255,7 @@ namespace ScrAiBattleLauncher
                 if (!string.IsNullOrEmpty(jarPath))
                 {
                     if (string.IsNullOrEmpty(javaExe))
-                        throw new InvalidOperationException("未找到 Java 运行时，无法启动 JAR 机器人。请安装 Java 或使用带内置 JRE 的启动器。");
+                        throw new InvalidOperationException(L("未找到 Java 运行时，无法启动 JAR 机器人。请安装 Java 或使用带内置 JRE 的启动器。", "Java runtime was not found, so the JAR bot cannot start. Install Java or use the launcher with the bundled JRE."));
                     start.FileName = javaExe;
                     List<string> javaArgs = new List<string>();
                     if (UsesPurpleWaveRuntime(pending.Bot))
@@ -1215,7 +1313,7 @@ namespace ScrAiBattleLauncher
                             }
                         }
                         if (ownerRunner != null) _runnerClients.Remove(ownerRunner);
-                        AppendLog("[client exit] " + pending.BotName + " 退出码 " + code);
+                        AppendLog(L("[client exit] ", "[client exit] ") + pending.BotName + L(" 退出码 ", " exit code ") + code);
                     }));
                 };
                 AppendLog("[client] " + start.FileName + " " + start.Arguments);
@@ -1236,7 +1334,7 @@ namespace ScrAiBattleLauncher
                             BeginInvoke(new Action(delegate
                             {
                                 CompleteClientLaunch(pending, connected,
-                                    connected ? "" : "客户端未在 20 秒内连接到本实例的 BWRAPI 服务器（游戏 PID " + pending.TargetPid + "）");
+                                    connected ? "" : L("客户端未在 20 秒内连接到本实例的 BWRAPI 服务器（游戏 PID " + pending.TargetPid + "）", "The client did not connect to this instance's BWRAPI server within 20 seconds (game PID " + pending.TargetPid + ")"));
                             }));
                     }
                     catch { }
@@ -1290,14 +1388,14 @@ namespace ScrAiBattleLauncher
                 _starting = false;
             }
             if (connected)
-                AppendLog("[connected] " + pending.BotName + " 已连接到游戏 PID " + pending.TargetPid);
+                AppendLog("[connected] " + pending.BotName + L(" 已连接到游戏 PID ", " connected to game PID ") + pending.TargetPid);
             else
                 AppendLog("[client error] " + message);
             UpdateStatus();
             if (!connected)
             {
-                SetStatus("客户端连接失败", Color.FromArgb(194, 65, 65));
-                MessageBox.Show(this, message, "客户端连接失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                SetStatus(L("客户端连接失败", "Client connection failed"), Color.FromArgb(194, 65, 65));
+                MessageBox.Show(this, message, L("客户端连接失败", "Client connection failed"), MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
@@ -1337,7 +1435,7 @@ namespace ScrAiBattleLauncher
                     if (!client.HasExited)
                     {
                         client.Kill();
-                        AppendLog("[client stop] 游戏已退出，结束对应客户端进程");
+                        AppendLog(L("[client stop] 游戏已退出，结束对应客户端进程", "[client stop] Game exited; terminating its client process"));
                     }
                 }
                 catch { }
@@ -1353,10 +1451,10 @@ namespace ScrAiBattleLauncher
                 _pendingClient = null;
                 _starting = false;
             }
-            AppendLog("[exit] BWRAPI launcher 退出码 " + code);
+            AppendLog(L("[exit] BWRAPI launcher 退出码 ", "[exit] BWRAPI launcher exit code ") + code);
             UpdateStatus();
             if (ActiveRunnerCount() == 0 && code != 0)
-                SetStatus("启动或运行失败（退出码 " + code + "）", Color.FromArgb(194, 65, 65));
+                SetStatus(L("启动或运行失败（退出码 " + code + "）", "Launch or run failed (exit code " + code + ")"), Color.FromArgb(194, 65, 65));
         }
 
         private void OpenLogs()
@@ -1370,8 +1468,8 @@ namespace ScrAiBattleLauncher
             if (ActiveRunnerCount() > 0)
             {
                 DialogResult answer = MessageBox.Show(this,
-                    "启动器仍在管理游戏运行。关闭本窗口不会关闭已拉起的游戏。确定退出启动器吗？",
-                    "退出启动器", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                    L("启动器仍在管理游戏运行。关闭本窗口不会关闭已拉起的游戏。确定退出启动器吗？", "The launcher is managing running games. Closing this window will not close those games. Exit the launcher?"),
+                    L("退出启动器", "Exit launcher"), MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 if (answer != DialogResult.Yes) e.Cancel = true;
             }
         }

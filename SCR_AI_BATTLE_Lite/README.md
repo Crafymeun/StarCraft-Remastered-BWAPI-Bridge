@@ -1,6 +1,22 @@
 # SCR AI Battle v1.0 Lite
 
-This is the compact launcher/source/runtime package of SCR AI Battle v1.0. It contains no bot files.
+SCR AI Battle is a standalone launcher and runtime for testing BWAPI 4.4 bots on StarCraft: Remastered. It supports 32-bit BWAPI 4.4 DLL modules and EXE/JAR external clients. The launcher leaves the game at its normal menus so the player can freely choose map, game mode, race, color, teams and speed.
+
+This Lite package contains the launcher, runtime dependencies and source. It does not contain bot files.
+
+## Why the project was refactored
+
+- The previous launcher did not adapt well: it required bot-specific patches for certain robots and did not provide genuine general-purpose compatibility.
+- The previous project was essentially non-public research and progressed slowly. With bwrapi now available as a more suitable compatibility foundation, the complete project was refactored around BWAPI 4.4 and bwrapi.
+
+## Upstream code and attribution
+
+This project references and incorporates the following upstream work:
+
+- BWAPI 4.4: the BWAPI project, official headers and upstream source.
+- bwrapi 1.0.1 (moccohello/bwrapi and bwrapi-bwapi): game-state access, command submission, injection, the in-game BWAPI 4.4 server and launcher runtime.
+
+The relevant licenses and notices are included in the licenses directory.
 
 ## Included
 
@@ -10,28 +26,28 @@ This is the compact launcher/source/runtime package of SCR AI Battle v1.0. It co
 - licenses/ - third-party licenses and notices.
 - MANIFEST.sha256 and package-info.json - integrity metadata.
 
-## Use with your own bots
+## Using your own bots
 
-1. Extract the ZIP or locate this folder.
-2. Run SCR_AI_BATTLE.exe.
-3. Select a folder that contains one or more BWAPI 4.4 bot directories (with bwapi-data/AI or bwapi-data/bin).
+1. Extract this package to a writable folder.
+2. Run SCR_AI_BATTLE.exe. Use the language selector in the top-right corner to switch between Chinese and English; the preference is saved.
+3. Select a folder containing one or more BWAPI 4.4 bot directories (with bwapi-data/AI or bwapi-data/bin).
 4. Select the StarCraft: Remastered installation directory.
-5. Choose windowed mode if desired and click Start.
+5. Choose whether to open the game in a window and click Start.
 
-The launcher stays at the normal game menus; it does not enable auto_menu or set speed_override. In game, BWAPI native /speed commands remain available.
+The launcher keeps auto_menu OFF, does not set speed_override, and supports BWAPI native /speed commands in game.
 
-Supported bot entries:
+Supported entries:
 
 - 32-bit BWAPI 4.4 DLL modules exporting gameInit and newAIModule.
-- CLIENT_EXE programs placed in a bot's bwapi-data/AI or bwapi-data/bin.
+- CLIENT_EXE programs in a bot's bwapi-data/AI or bwapi-data/bin.
 - CLIENT_JAR programs launched with the embedded Java 17 runtime.
 
 ## Multi-instance behavior
 
-The multi-instance checkbox is enforced. If another StarCraft process is already running and the checkbox is not selected, the launcher shows an explicit warning and cancels launch. Select the checkbox to start another independent instance.
+The Multi-instance checkbox is enforced. If another StarCraft process is running and the checkbox is not selected, the launcher shows an explicit warning and cancels launch. Select the checkbox to start another independent instance.
 
-External clients wait for their game's [Injected] pid event and handshake confirmation before the next launch is allowed. Duplicate concurrent clients receive isolated working directories. When a game exits, its managed client process is terminated, and stale launcher JVM processes are cleaned on startup.
+External clients wait for their game's [Injected] pid event and handshake confirmation before the next launch is allowed. Duplicate concurrent clients receive isolated working directories. When a game exits, its managed client is terminated, and stale launcher JVM processes are cleaned on startup.
 
 ## Source and runtime
 
-The source directory contains our launcher project and upstream BWAPI/BWRAPI source for rebuild and audit purposes. Build details are in source/BUILD.md. Bot data is intentionally not included; use your own bot folders or the separate full bot bundle.
+The source directory contains the launcher project and upstream BWAPI/BWRAPI source for rebuild and audit. Build details are in source/BUILD.md. Bot data is intentionally not included; use your own bot folders or the separate full bot bundle.

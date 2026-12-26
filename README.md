@@ -1,35 +1,58 @@
 # SCR AI Battle v1.0
 
-Standalone launcher for StarCraft: Remastered BWAPI 4.4 bot testing. It supports 32-bit BWAPI 4.4 DLL modules and EXE/JAR external clients, and leaves the normal game menus available so the player can freely choose map, game mode, race, color, teams and speed.
+SCR AI Battle is a standalone launcher and runtime for testing BWAPI 4.4 bots on StarCraft: Remastered. It supports 32-bit BWAPI 4.4 DLL modules and EXE/JAR external clients. The launcher leaves the game at its normal menus so the player can freely choose map, game mode, race, color, teams and speed.
+
+This Lite package contains the launcher, runtime dependencies and source. It does not contain bot files.
 
 ## Download
 
 - [SCR_AI_BATTLE_v1.0_Lite.zip](https://github.com/Crafymeun/StarCraft-Remastered-BWAPI-Bridge/releases/download/v1.0/SCR_AI_BATTLE_v1.0_Lite.zip)
-- SHA-256: c4a2b4233a0acf21e840aff23bde9787bd86f833c01345e0fc4528e5d1be27bd
+- SHA-256: 6fad1c7782d6117ccaf7ecdc6fef11be15b7956673868475fd659795d0a8e2f5
 
-The Lite package contains the launcher EXE, runtime dependencies, launcher source, upstream BWRAPI and BWAPI 4.4 source, and licenses. It does not contain bot files; select your own bot directory in the launcher.
+## Why the project was refactored
 
-## Source
+- The previous launcher did not adapt well: it required bot-specific patches for certain robots and did not provide genuine general-purpose compatibility.
+- The previous project was essentially non-public research and progressed slowly. With bwrapi now available as a more suitable compatibility foundation, the complete project was refactored around BWAPI 4.4 and bwrapi.
 
-- Our launcher source: [Launcher.cs](SCR_AI_BATTLE_Lite/source/launcher/Launcher.cs)
-- Build notes: [source/BUILD.md](SCR_AI_BATTLE_Lite/source/BUILD.md)
-- Package details: [SCR_AI_BATTLE_Lite/README.md](SCR_AI_BATTLE_Lite/README.md)
+## Upstream code and attribution
 
+This project references and incorporates the following upstream work:
 
-## Launcher behavior
+- BWAPI 4.4: the BWAPI project, official headers and upstream source.
+- bwrapi 1.0.1 (moccohello/bwrapi and bwrapi-bwapi): game-state access, command submission, injection, the in-game BWAPI 4.4 server and launcher runtime.
 
-- Starts StarCraft: Remastered automatically, windowed or full-screen.
-- Loads BWAPI 4.4 DLLs or launches EXE/JAR clients with embedded Java 17.
-- Keeps auto_menu OFF and does not set speed_override.
-- Supports BWAPI native /speed commands in game.
-- Multi-instance launch is controlled strictly by the Multi-instance checkbox, with an explicit warning when a game is already running.
-- External clients wait for the correct game handshake, use isolated workspaces when duplicated, and are terminated when their game exits.
-- Stale launcher JVM processes are cleaned on startup.
+The relevant licenses and notices are included in the licenses directory.
 
-## Build
+## Included
 
-Requirements: Windows PowerShell and .NET Framework 4.x csc.exe. From the extracted Lite package root:
+- SCR_AI_BATTLE.exe - single-file launcher, version 1.0.0.0 / ProductVersion 1.0.
+- runtime/ - Python 3.13.4 embeddable, BWRAPI 1.0.1 x64/x86, Java 17.0.20.1.
+- source/ - our launcher source plus upstream BWRAPI and BWAPI 4.4 source.
+- licenses/ - third-party licenses and notices.
+- MANIFEST.sha256 and package-info.json - integrity metadata.
 
-    powershell -NoProfile -ExecutionPolicy Bypass -File .\source\launcheruild.ps1 -OutputPath .\SCR_AI_BATTLE.exe
+## Using your own bots
 
-Launcher version: 1.0.0.0 / ProductVersion 1.0.
+1. Extract this package to a writable folder.
+2. Run SCR_AI_BATTLE.exe. Use the language selector in the top-right corner to switch between Chinese and English; the preference is saved.
+3. Select a folder containing one or more BWAPI 4.4 bot directories (with bwapi-data/AI or bwapi-data/bin).
+4. Select the StarCraft: Remastered installation directory.
+5. Choose whether to open the game in a window and click Start.
+
+The launcher keeps auto_menu OFF, does not set speed_override, and supports BWAPI native /speed commands in game.
+
+Supported entries:
+
+- 32-bit BWAPI 4.4 DLL modules exporting gameInit and newAIModule.
+- CLIENT_EXE programs in a bot's bwapi-data/AI or bwapi-data/bin.
+- CLIENT_JAR programs launched with the embedded Java 17 runtime.
+
+## Multi-instance behavior
+
+The Multi-instance checkbox is enforced. If another StarCraft process is running and the checkbox is not selected, the launcher shows an explicit warning and cancels launch. Select the checkbox to start another independent instance.
+
+External clients wait for their game's [Injected] pid event and handshake confirmation before the next launch is allowed. Duplicate concurrent clients receive isolated working directories. When a game exits, its managed client is terminated, and stale launcher JVM processes are cleaned on startup.
+
+## Source and runtime
+
+The source directory contains the launcher project and upstream BWAPI/BWRAPI source for rebuild and audit. Build details are in source/BUILD.md. Bot data is intentionally not included; use your own bot folders or the separate full bot bundle.
