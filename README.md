@@ -1,3 +1,23 @@
+# SCR AI Battle v1.0 Lite Launcher
+
+This repository now also hosts the standalone SCR AI Battle v1.0 launcher for StarCraft: Remastered BWAPI 4.4 bot testing.
+
+- Slim package (launcher + source + runtime, no bots): [SCR_AI_BATTLE_v1.0_Lite.zip](https://github.com/Crafymeun/StarCraft-Remastered-BWAPI-Bridge/releases/download/v1.0/SCR_AI_BATTLE_v1.0_Lite.zip)
+  - SHA-256: c4a2b4233a0acf21e840aff23bde9787bd86f833c01345e0fc4528e5d1be27bd
+- Launcher source in this repository: [SCR_AI_BATTLE_Lite/source/launcher/Launcher.cs](SCR_AI_BATTLE_Lite/source/launcher/Launcher.cs)
+- Build notes: [SCR_AI_BATTLE_Lite/source/BUILD.md](SCR_AI_BATTLE_Lite/source/BUILD.md)
+- Package details: [SCR_AI_BATTLE_Lite/README.md](SCR_AI_BATTLE_Lite/README.md)
+
+The v1.0 launcher starts windowed or full-screen game instances, injects BWAPI 4.4 DLLs, and launches BWAPI 4.4 EXE/JAR external clients with an embedded Java 17 runtime. It leaves the normal game menus available so the player can choose the map, game mode, color, race and teams, and supports BWAPI native /speed commands in game.
+
+Multi-instance launch is controlled strictly by the Multi-instance checkbox. External clients wait for their target game handshake, duplicate concurrent clients use isolated working directories, and managed clients are terminated when their game exits.
+
+The slim package contains the final launcher EXE, embedded runtime dependencies, our launcher source, upstream BWRAPI and BWAPI 4.4 source, and licenses. It does not contain bot files; select your own bot folder in the launcher.
+
+---
+
+# Previous Launcher: SC:R BWAPI Bridge Launcher
+
 # SC:R BWAPI Bridge Launcher
 
 ## 中文
