@@ -1,0 +1,31 @@
+[package]
+name = "bwrapi-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "bwrapi"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "bwrapi-gen"
+path = "src/gen.rs"
+
+[[bin]]
+name = "bwrapi-inject"
+path = "src/inject.rs"
+
+[dependencies]
+bwrapi-engine = { path = "../engine" }
+bwrapi-layout = { path = "../layout" }
+bwrapi-protocol = { path = "../protocol" }
+
+[target.'cfg(windows)'.dependencies]
+bwrapi-client = { path = "../client" }
+bwrapi-game = { path = "../game" }
+
+[dev-dependencies]
+bwrapi-engine = { path = "../engine", features = ["test-support"] }

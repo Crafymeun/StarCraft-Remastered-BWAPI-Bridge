@@ -9,7 +9,7 @@ This package contains the complete v1.0 runtime release plus source for our laun
 - launcher/app.manifest - Windows application manifest.
 - bwrapi-main/ - BWRAPI upstream source tree with project patches, without build/ or target/ outputs.
 - bwapi44-full/bwapi/ - BWAPI 4.4 compatibility source overlay.
-- bwapi44-official/source.tar.gz - upstream official BWAPI 4.4 source archive.
+- bwapi44-official/bwapi/ - extracted upstream official BWAPI 4.4 source tree (source directories, CMake and top-level files).
 
 The release root contains SCR_AI_BATTLE.exe, all bundled bots, runtime/, README.md, licenses/ and manifests.
 

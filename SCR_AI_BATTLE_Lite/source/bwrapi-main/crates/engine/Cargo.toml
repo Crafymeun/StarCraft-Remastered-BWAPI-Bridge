@@ -1,0 +1,20 @@
+[package]
+name = "bwrapi-engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+bwrapi-layout = { path = "../layout" }
+bwrapi-memory = { path = "../memory" }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.52", features = ["Win32_Globalization"] }
+
+[dev-dependencies]
+bwrapi-memory = { path = "../memory", features = ["test-support"] }
+
+[features]
+test-support = []

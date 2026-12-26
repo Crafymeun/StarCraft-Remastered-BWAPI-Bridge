@@ -1,0 +1,7 @@
+[alias]
+xtask = "run -p bwrapi-xtask --"
+
+# bwrapi.dll and bwrapi-inject.exe carry the C runtime, so a game or a PC
+# without the Visual C++ Redistributable still loads them.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

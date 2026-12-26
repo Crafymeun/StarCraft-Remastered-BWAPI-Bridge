@@ -1,0 +1,57 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PackageId>BwrApi.Client</PackageId>
+    <Authors>BWRAPI contributors</Authors>
+    <Copyright>Copyright (c) BWRAPI contributors</Copyright>
+    <Description>.NET binding of the BWRAPI C ABI 1.0 (BWAPI for StarCraft: Remastered): reads a running game into column tables, issues commands, drives its lobby and menus, and draws in it from a module inside the game.</Description>
+    <PackageTags>BWRAPI;BWAPI;StarCraft;StarCraft-Remastered;BroodWar;game-ai;interop</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/moccohello/bwrapi</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/moccohello/bwrapi</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <EmbedAllSources>true</EmbedAllSources>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..\'))</RepoRoot>
+    <BwrApiCargoTarget Condition="'$(BwrApiCargoTarget)' == ''">$(RepoRoot)build\cargo</BwrApiCargoTarget>
+    <BwrApiBindings Condition="'$(BwrApiBindings)' == ''">$(RepoRoot)build\bindings</BwrApiBindings>
+    <BwrApiX64Library>$(BwrApiCargoTarget)\release\bwrapi.dll</BwrApiX64Library>
+    <BwrApiX86Library>$(BwrApiCargoTarget)\i686-pc-windows-msvc\release\bwrapi.dll</BwrApiX86Library>
+    <BwrApiX64Injector>$(BwrApiCargoTarget)\release\bwrapi-inject.exe</BwrApiX64Injector>
+    <BwrApiX86Injector>$(BwrApiCargoTarget)\i686-pc-windows-msvc\release\bwrapi-inject.exe</BwrApiX86Injector>
+    <BwrApiOutputLibrary Condition="'$(PlatformTarget)' == 'x86'">$(BwrApiX86Library)</BwrApiOutputLibrary>
+    <BwrApiOutputLibrary Condition="'$(BwrApiOutputLibrary)' == ''">$(BwrApiX64Library)</BwrApiOutputLibrary>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(BwrApiBindings)\Native.g.cs" />
+    <InternalsVisibleTo Include="BwrApi.Client.Tests" />
+    <None Include="README.md" Pack="true" PackagePath="\" />
+    <None Include="$(RepoRoot)LICENSE" Pack="true" PackagePath="\" />
+    <None Include="$(RepoRoot)THIRD_PARTY_NOTICES.md" Pack="true" PackagePath="\" />
+    <None Include="$(BwrApiX64Library)" Pack="true" PackagePath="runtimes/win-x64/native/" />
+    <None Include="$(BwrApiX86Library)" Pack="true" PackagePath="runtimes/win-x86/native/" />
+    <!-- A game of the other pointer width is injected through the injector of the width of the DLL, which is looked up beside that DLL. -->
+    <None Include="$(BwrApiX64Injector)" Pack="true" PackagePath="runtimes/win-x64/native/" />
+    <None Include="$(BwrApiX86Injector)" Pack="true" PackagePath="runtimes/win-x86/native/" />
+    <!-- The build output of a program takes the library of its own pointer width beside it; the other one stays in the package. -->
+    <None Include="$(BwrApiOutputLibrary)" Link="bwrapi.dll" CopyToOutputDirectory="PreserveNewest" Pack="false" />
+  </ItemGroup>
+
+  <!-- Built by `cargo xtask build` from the repository root; without them the compiler and the copy fail with errors that do not name the cause. -->
+  <Target Name="RequireAbiBuild" BeforeTargets="BeforeBuild">
+    <Error Condition="!Exists('$(BwrApiBindings)\Native.g.cs') Or !Exists('$(BwrApiOutputLibrary)')"
+           Text="Run `cargo xtask build` in the repository root first: it generates $(BwrApiBindings)\Native.g.cs and builds $(BwrApiOutputLibrary), which this project compiles and copies. When xtask runs with another --out, pass its bindings and cargo folders as -p:BwrApiBindings and -p:BwrApiCargoTarget." />
+  </Target>
+  <Target Name="RequireAbiPackageFiles" BeforeTargets="_GetPackageFiles">
+    <Error Condition="!Exists('$(BwrApiX64Library)') Or !Exists('$(BwrApiX86Library)') Or !Exists('$(BwrApiX64Injector)') Or !Exists('$(BwrApiX86Injector)')"
+           Text="The package carries bwrapi.dll and bwrapi-inject.exe of both pointer widths: run `cargo xtask build` in the repository root, which builds them under $(BwrApiCargoTarget), then pack again." />
+  </Target>
+</Project>

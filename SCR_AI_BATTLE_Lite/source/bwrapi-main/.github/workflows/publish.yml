@@ -1,0 +1,88 @@
+name: Publish packages
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag of a published release, such as v1.0.1
+        required: true
+
+permissions: {}
+
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
+jobs:
+  pypi:
+    name: Upload the wheels of the release to PyPI
+    runs-on: ubuntu-24.04
+    environment:
+      name: pypi
+      url: https://pypi.org/project/bwrapi/
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Download the wheels and SHA256SUMS of the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir dist \
+            --pattern '*.whl' --pattern SHA256SUMS
+
+      - name: Check the wheels against SHA256SUMS and the tag's version
+        working-directory: dist
+        run: |
+          version="${TAG#v}"
+          grep -E '\.whl$' SHA256SUMS | sha256sum --check --strict
+          ls bwrapi-"$version"-*.whl bwrapi_bwapi-"$version"-*.whl
+          rm SHA256SUMS
+
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          skip-existing: true
+
+  nuget:
+    name: Upload the NuGet package of the release to nuget.org
+    runs-on: ubuntu-24.04
+    environment:
+      name: nuget
+      url: https://www.nuget.org/packages/BwrApi.Client/
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Download the NuGet packages and SHA256SUMS of the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir dist \
+            --pattern '*.nupkg' --pattern '*.snupkg' --pattern SHA256SUMS
+
+      - name: Check the packages against SHA256SUMS and the tag's version
+        working-directory: dist
+        run: |
+          version="${TAG#v}"
+          grep -E '\.s?nupkg$' SHA256SUMS | sha256sum --check --strict
+          ls BwrApi.Client."$version".nupkg BwrApi.Client."$version".snupkg
+
+      - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        id: login
+        with:
+          user: mocco
+
+      - name: Push the package and its symbols
+        working-directory: dist
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          dotnet nuget push "BwrApi.Client.${TAG#v}.nupkg" --api-key "$NUGET_API_KEY" \
+            --source https://api.nuget.org/v3/index.json --skip-duplicate

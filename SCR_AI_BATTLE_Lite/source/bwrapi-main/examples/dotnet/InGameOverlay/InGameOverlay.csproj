@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A module that runs inside the game. Publish it as a NativeAOT shared library for an x64 game with:
+         dotnet publish -c Release -r win-x64 -p:PublishAot=true -p:NativeLib=Shared
+       .NET NativeAOT does not support x86 Windows; a module for an x86 game is a C DLL (examples/c/in_game_module.c).
+       Then load the resulting InGameOverlay.dll with BwrSession.Inject(processId, module, "overlay_callwndproc"). -->
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\dotnet\BwrApi.Client\BwrApi.Client.csproj" />
+  </ItemGroup>
+</Project>

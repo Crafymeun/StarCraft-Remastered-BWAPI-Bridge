@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup Condition="'$(BwrApiOut)' != ''">
+    <BaseOutputPath>$(BwrApiOut)\dotnet\$(MSBuildProjectName)\bin\</BaseOutputPath>
+    <BaseIntermediateOutputPath>$(BwrApiOut)\dotnet\$(MSBuildProjectName)\obj\</BaseIntermediateOutputPath>
+  </PropertyGroup>
+</Project>

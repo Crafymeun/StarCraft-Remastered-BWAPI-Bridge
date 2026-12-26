@@ -1,0 +1,196 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  linux:
+    name: Linux (cargo and pytest, Python ${{ matrix.python-version }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.11', '3.12', '3.13', '3.14']
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install pytest
+        run: python -m pip install pytest
+
+      - name: Install the pinned Rust toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - name: Rust is formatted
+        run: cargo fmt --all -- --check
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        with:
+          workspaces: '. -> build/cargo'
+
+      - name: Find the pinned BWAPI commit
+        id: bwapi
+        run: echo "commit=$(grep -oE 'GIT_TAG [0-9a-f]{40}' bwapi/CMakeLists.txt | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the BWAPI sources
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: build/_deps/bwapi-src
+          key: bwapi-src-${{ steps.bwapi.outputs.commit }}
+
+      - name: Test
+        run: cargo xtask test
+
+      - name: Generated documentation is committed
+        run: git diff --exit-code -- docs/C-ABI.md
+
+      - name: Python stubs and type tables are current
+        working-directory: bwapi/python
+        run: |
+          python tools/generate_stubs.py --check
+          python tools/generate_type_data.py ../../build/_deps/bwapi-src --check
+
+  windows:
+    name: Windows (build, test, package)
+    runs-on: windows-2025
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+
+      - name: Install pytest
+        run: python -m pip install pytest
+
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install the pinned Rust toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        with:
+          workspaces: '. -> build/cargo'
+
+      - name: Find the pinned BWAPI commit
+        id: bwapi
+        run: echo "commit=$(grep -oE 'GIT_TAG [0-9a-f]{40}' bwapi/CMakeLists.txt | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the BWAPI sources
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: build/_deps/bwapi-src
+          key: bwapi-src-${{ steps.bwapi.outputs.commit }}
+
+      - name: Show the tools
+        run: |
+          cmake --version
+          python --version
+          dotnet --list-sdks
+          rustc --version --verbose
+          "/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -all -prerelease -property installationVersion -property displayName
+
+      - name: Clippy
+        env:
+          CARGO_TARGET_DIR: build/cargo
+        run: |
+          cargo clippy --workspace --all-targets --target x86_64-pc-windows-msvc -- -D warnings
+          cargo clippy --workspace --all-targets --target i686-pc-windows-msvc -- -D warnings
+
+      - name: Build
+        run: cargo xtask build
+
+      - name: Test
+        run: cargo xtask test
+
+      - name: Package
+        run: cargo xtask package
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: packages
+          if-no-files-found: error
+          path: |
+            build/dist/*.whl
+            build/dist/*.nupkg
+            build/dist/*.snupkg
+            build/dist/bwrapi-windows.zip
+            build/dist/bwrapi-bwapi-windows.zip
+
+  release:
+    name: Draft GitHub release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - name: Check that the tag is on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: packages
+          path: dist
+
+      - name: Check that the files carry the tag's version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          ls dist
+          ls dist/bwrapi-"$version"-*.whl dist/bwrapi_bwapi-"$version"-*.whl dist/BwrApi.Client."$version".nupkg \
+            dist/bwrapi-windows.zip dist/bwrapi-bwapi-windows.zip
+
+      - name: Write SHA256SUMS
+        working-directory: dist
+        run: |
+          sha256sum -- * > ../SHA256SUMS
+          mv ../SHA256SUMS .
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "$GITHUB_REF_NAME" \
+            --notes "See CHANGELOG.md." \
+            --draft \
+            --verify-tag

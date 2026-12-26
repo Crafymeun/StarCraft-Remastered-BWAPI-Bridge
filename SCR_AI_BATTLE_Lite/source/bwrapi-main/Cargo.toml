@@ -1,0 +1,20 @@
+[workspace]
+members = [
+    "xtask",
+    "crates/memory",
+    "crates/layout",
+    "crates/engine",
+    "crates/protocol",
+    "crates/client",
+    "crates/ffi",
+    "crates/game",
+    "crates/casc",
+]
+resolver = "2"
+
+[workspace.package]
+version = "1.0.1"
+edition = "2021"
+license = "MIT"
+publish = false
+rust-version = "1.96.0"

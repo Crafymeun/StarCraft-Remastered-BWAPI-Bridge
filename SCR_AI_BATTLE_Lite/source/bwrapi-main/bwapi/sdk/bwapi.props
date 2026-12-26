@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Import this into a Visual Studio C++ project (Win32) to build against the BWAPI 4.4
+     headers and libraries of this folder:
+       <Import Project="path\to\bwapi\bwapi.props" />
+     after Microsoft.Cpp.props, or Property Manager > Add Existing Property Sheet.
+     The libraries are Release builds for the dynamic runtime (/MD): use them from the
+     Release configuration with Runtime Library "Multi-threaded DLL". -->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <BwapiDir>$(MSBuildThisFileDirectory)</BwapiDir>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(BwapiDir)include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <Link>
+      <AdditionalLibraryDirectories>$(BwapiDir)lib\Release;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>BWAPILIB.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+</Project>

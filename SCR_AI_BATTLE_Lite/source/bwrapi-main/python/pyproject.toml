@@ -1,0 +1,53 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bwrapi"
+dynamic = ["version"]
+description = "BWRAPI for StarCraft: Remastered: the C ABI 1.0 of bwrapi.dll in Python, to read the game state and send commands"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["bwrapi/bin/LICENSE", "bwrapi/bin/THIRD_PARTY_NOTICES.md"]
+authors = [{ name = "BWRAPI" }]
+keywords = ["starcraft", "brood war", "remastered", "bwapi", "bot", "ai"]
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Intended Audience :: Developers",
+  "Operating System :: Microsoft :: Windows :: Windows 10",
+  "Operating System :: Microsoft :: Windows :: Windows 11",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: Games/Entertainment :: Real Time Strategy",
+  "Topic :: Software Development :: Libraries",
+  "Typing :: Typed",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/moccohello/bwrapi"
+Source = "https://github.com/moccohello/bwrapi"
+Documentation = "https://github.com/moccohello/bwrapi#readme"
+Issues = "https://github.com/moccohello/bwrapi/issues"
+
+[tool.setuptools.dynamic]
+version = { attr = "bwrapi.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["bwrapi*"]
+
+[tool.setuptools.package-data]
+# bin/ is not in the source tree: `cargo xtask package` adds it to the copy it builds the wheel from.
+bwrapi = ["py.typed", "bin/*/*.dll", "bin/*/*.exe", "bin/LICENSE", "bin/THIRD_PARTY_NOTICES.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.distutils.bdist_wheel]
+plat-name = "win_amd64"

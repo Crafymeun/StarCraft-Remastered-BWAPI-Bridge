@@ -1,0 +1,185 @@
+# BWRAPI
+
+> Lets a program work with StarCraft: Remastered 1.23.10.13515 (x64 and x86 games). A C ABI 1.0 (`bwrapi.dll`, with Python `bwrapi.native` and .NET `BwrApi.Client` bindings) reads the game state as tables, sends commands, starts the game, drives its menus and lobby, and draws on the game screen, from your own program or from an in-game module. On top of it, the package `bwrapi-bwapi` runs BWAPI 4.4 bots (C++ through the official BWAPI 4.4 SDK, Python through `bwrapi_bwapi`) with a launcher. Windows only.
+
+This file is for AI coding agents writing code that uses BWRAPI. To change BWRAPI itself, read [CONTRIBUTING.md](https://github.com/moccohello/bwrapi/blob/main/CONTRIBUTING.md). An agent that loads skills can install [skills/bwrapi](https://github.com/moccohello/bwrapi/tree/main/skills/bwrapi), which starts from what the user is building and points back here. Terms such as "in-game DLL", "session" and "code patches": [README, Terms](https://github.com/moccohello/bwrapi/blob/main/README.md#terms).
+
+## Prerequisites
+
+- Windows 10/11 64-bit, StarCraft: Remastered 1.23.10.13515 installed. Any other game build is refused with status `BWR_UNSUPPORTED_BUILD`; the message names the build found and the builds supported.
+- A match. Either the user starts the game and opens a custom game against the computer, or a program starts it (`bwr_start`, or `bwrapi-launcher run --game <StarCraft.exe>`). A started game reaches a match by itself when `bwapi-data\bwapi.ini` beside `StarCraft.exe` sets `[auto_menu] auto_menu = SINGLE_PLAYER` and `map = ...`, once the config is applied (`bwr_config_apply`; the BWAPI server applies it on its own).
+- The game and the program must run at the same privilege level (both as administrator, or both not); otherwise opening the game fails with Windows error 5.
+
+Core packages (MIT, no BWAPI code):
+
+- Python: 64-bit Python 3.11+ (a 32-bit Python is refused; the 64-bit one reads and starts x86 and x64 games), `pip install bwrapi`, import `bwrapi.native`.
+- C/C++: `bwrapi-windows.zip` from https://github.com/moccohello/bwrapi/releases (header, x64/x86 `bwrapi.dll` and `bwrapi.lib`, injector `bwrapi-inject.exe`, C examples).
+- .NET: `dotnet add package BwrApi.Client`.
+
+BWAPI 4.4 bots (`bwrapi-bwapi`: MIT, and LGPL-3.0-only for the binaries built from BWAPI 4.4):
+
+- `pip install bwrapi-bwapi` installs `bwrapi` of the same version, the import `bwrapi_bwapi`, and the commands `bwrapi-launcher` (= `python -m bwrapi_bwapi.launcher`) and `bwrapi-run` (= `python -m bwrapi_bwapi.run`).
+- Without Python: `bwrapi-bwapi-windows.zip` from the same releases page (server, loaders, `bwrapi.dll`, injector, BWAPI 4.4 SDK).
+
+## Names across languages
+
+- C functions are listed by task in [Find a call by task](https://github.com/moccohello/bwrapi/blob/main/docs/C-ABI.md#find-a-call-by-task).
+- A call on a session is a method named without `bwr_`: Python `session.lobby_create`, .NET `session.LobbyCreate`.
+- Opening and starting: Python `Session.open`, `Session.start_game` (`bwr_start`), `Session.attach` (inject, then wait for commands), `Session.open_with_commands`; .NET the static `BwrSession.Open`, `OpenSelf` (for a module inside the game), `StartGame`, `Attach`, `OpenWithCommands`.
+- Calls without a session: Python module functions `native.games`, `inject`, `dat_read`, `picture_read`, `config_string`, `config_int`, `instance_number`; .NET static `BwrSession.Games`, `Inject`, `InjectDll`, `DatRead`, `PictureRead`, `ConfigString`, `ConfigInt`, `InstanceNumber`.
+- Frames: `bwr_acquire` is Python `session.acquire()` (returns `None` without a match) and .NET `TryAcquire(out lease)`; `bwr_release` is leaving the lease's `with` block or disposing it.
+- Callbacks (`bwr_frame_callback_set`, `bwr_loop_callback_set`, `bwr_input_callback_set`, `bwr_render_callback_set`): no Python name (Python cannot run inside the game); .NET `FrameCallbackSet` and the others, on a session from `OpenSelf`.
+- Timeouts: Python takes milliseconds everywhere (`timeout_ms`: `session.step(1000)`, `request.wait(60_000)`, `Session.attach(pid, timeout_ms=30_000)`); .NET takes a `TimeSpan`.
+- Constants: `BWR_SOURCE_UNITS` is Python `abi.SOURCE_UNITS` (with `abi = native.abi`) and .NET `BwrSource.Units`. Struct fields keep their C names in Python and take PascalCase in .NET.
+
+## Core: pick the path
+
+### Read the game (HUD, overlay, analysis)
+
+- `bwr_open(pid, &s)` from your own process; nothing is injected. [C ABI reference](https://github.com/moccohello/bwrapi/blob/main/docs/C-ABI.md), [C example](https://github.com/moccohello/bwrapi/blob/main/examples/c/read_units.c), [.NET example](https://github.com/moccohello/bwrapi/blob/main/examples/dotnet/ObserverQuickstart/Program.cs).
+- `bwr_games` (Python `native.games()`, .NET `BwrSession.Games()`) lists the running games with their process ids, bit widths and window handles.
+- Python: `with native.Session.open(pid) as s:` then `s.subscribe(...)`, `s.step(1000)`, `s.acquire()` ([Python guide](https://github.com/moccohello/bwrapi/blob/main/docs/PYTHON.md), [example](https://github.com/moccohello/bwrapi/blob/main/examples/python/abi_read_units.py)).
+- The same session gives replay commands (`bwr_replay_commands`, [example](https://github.com/moccohello/bwrapi/blob/main/examples/python/abi_replay_commands.py)), the replay header and the game's DAT rule tables.
+
+### Send commands
+
+- Inject `bwrapi.dll`: `bwrapi-inject <pid> <dir>\bwrapi.dll`, `bwr_inject`, Python `Session.attach(pid)`, .NET `BwrSession.Attach(pid, timeout)`.
+- Then `bwr_submit` of `bwr_command_<kind>(...)` (Python `abi.command_<kind>(...)`, .NET `BwrCommandBatch`), and `bwr_result_wait` / `bwr_result_poll` for the result.
+- A session opened before the injection sends commands once the DLL is in; no frame needs to be acquired first.
+- `BWR_COMMAND_SELECT`, `BWR_COMMAND_GROUP_SET` and `GROUP_SELECT` select and use groups as the player's clicks and keys do; an order with `unit_count` 0 goes to the selection. [Example](https://github.com/moccohello/bwrapi/blob/main/examples/c/submit_move.c).
+
+### Draw on the game screen, change its interface, take the player's input
+
+Works from your own program (`bwr_open`) and from a module inside the game (`bwr_open_self`) when the game runs the in-game DLL (`BWR_CAP_SCREEN`; from outside without it: `BWR_NO_DLL`). Guide: [Drawing and input](https://github.com/moccohello/bwrapi/blob/main/docs/BUILDING-TOOLS.md#drawing-and-input).
+
+- Drawing: `bwr_draw`, `bwr_image_set`, `bwr_image_share`, `bwr_image_game`, `bwr_image_state`, `bwr_font_set`, `bwr_game_font_read`, `bwr_text_size`. A program outside draws after each screen update of the game (`bwr_render_wait`).
+- Interface: `bwr_ui_hide`, `bwr_tint_set` (a table of `BwrTint`, each on a unit's pictures or a rectangle of a target), `bwr_cursor_scale`, `bwr_cursor_read`, `bwr_world_height` (the world drawn behind a hidden console, `BWR_CAP_SCREEN_PARTS`), `bwr_unexplored_shade` (how dark unexplored parts of the map draw; the command `BWR_COMMAND_ADD_FOG_SPRITES` leaves the game's picture of named buildings and resources under the fog),`bwr_target_read` (`bwr_target_unwatch` ends its watch), and a filter over the screen (`bwr_filter_set`).
+- Input: `bwr_input_capture`, `bwr_input_poll`, `bwr_input_text`.
+- Only in a module inside the game (`bwr_open_self`): the callbacks and measuring text in the game's own font (a native module in C, C++, Rust or .NET, not Python). Chat capture (`bwr_chat_capture`) works from outside too.
+- Two resolutions. `BWR_RESOLUTION_GAME` is the 480-row game screen (BWAPI's shapes pixel for pixel). `BWR_RESOLUTION_RENDER` is drawn by the game's renderer at the resolution it renders in (`Viewport` `render_width` by `render_height`, `hd` for HD graphics), with rounded and soft-edged shapes, images (`BWR_SHAPE_SPRITE`), text in installed or game fonts, and shapes that stay on a map point (`BWR_COORDINATES_MAP_ANCHOR`).
+- Fonts: `bwr_font_set` with a `BwrFont` of `BWR_FONT_SOURCE_SYSTEM` (a family name), `BWR_FONT_SOURCE_GAME` (a game font, whose faces `bwr_game_font_read` lists) or `BWR_FONT_SOURCE_GAME_DATA` (a font file in the game's data); a text shape names it in its `font` column. The `BwrShape` columns: [C ABI reference](https://github.com/moccohello/bwrapi/blob/main/docs/C-ABI.md#bwrshape).
+- Python `Session.draw(resolution=)`, `render_wait`, `image_set`, `image_share`, `font_set`, `game_font_read`, `text_size`, `ui_hide`, `tint_set`, `world_height`, `unexplored_shade`, `input_capture`, `input_poll`; .NET the same in PascalCase (`Draw`, `RenderWait`, `UiHide`, ...).
+- Examples from a program outside the game: C [outside_panel.c](https://github.com/moccohello/bwrapi/blob/main/examples/c/outside_panel.c) and Python [abi_panel.py](https://github.com/moccohello/bwrapi/blob/main/examples/python/abi_panel.py) (a panel in an installed font that counts clicks inside it), C [unit_alerts.c](https://github.com/moccohello/bwrapi/blob/main/examples/c/unit_alerts.c) (health bars, minimap dots, glass alerts with a sound).
+- In-game modules: [In-game modules](https://github.com/moccohello/bwrapi/blob/main/docs/C-ABI.md#in-game-modules); C [in_game_module.c](https://github.com/moccohello/bwrapi/blob/main/examples/c/in_game_module.c), [hide_interface.c](https://github.com/moccohello/bwrapi/blob/main/examples/c/hide_interface.c), [screen_filter.c](https://github.com/moccohello/bwrapi/blob/main/examples/c/screen_filter.c) (a filter set by chat lines), [sharp_overlay.c](https://github.com/moccohello/bwrapi/blob/main/examples/c/sharp_overlay.c) (render-resolution drawing).
+
+### Shapes that follow the game
+
+- A `BwrShape` with a `target` (`BWR_TARGET_UNIT`, `PART`, `CONTROL`, `MINIMAP`, `SCREEN`) sits on a unit, a console part, a menu control, the minimap's map or the screen, and follows it between lists (`BWR_CAP_SCREEN_PARTS`).
+- `layer` (`BWR_LAYER_*`) draws under or over units or the world. The world layers are under the fog of war; `BWR_LAYER_WORLD` is over it and under the game menus. `Viewport.menu_open` says a game menu is open.
+- `bwr_image_game` (`BWR_GAME_IMAGE_*`) sets an image to the game's own icon, wireframe or unit picture: gray masks the sprite's `color` multiplies, or with `BWR_IMAGE_FLAG_TINT` drawn wholly in it. `bwr_image_state` is `PENDING` until it is ready.
+- A shape with a `key` eases between lists (`duration`, `ease`, `enter_*`); a box with `backdrop_blur` is glass over the game's world (`BWR_CAP_COMPOSER`).
+- The minimap's unit dots are one picture: hide them with `BWR_PART_MINIMAP_UNITS` and draw your own on `BWR_TARGET_MINIMAP`. The slots of a multi-unit selection are `BWR_TARGET_CONTROL` on the screen `StatData`.
+- Python `Session.target_read`, `image_game`; .NET `TargetRead`, `ImageGame`. Examples: C [unit_alerts.c](https://github.com/moccohello/bwrapi/blob/main/examples/c/unit_alerts.c), Python [abi_events.py](https://github.com/moccohello/bwrapi/blob/main/examples/python/abi_events.py).
+
+### A tab on the game's settings screen
+
+- `bwr_panel_html_set(session, "OptionsPanel", html)` puts HTML before `</head>` of a web panel's page each time the game serves it, while the session is open (`BWR_CAP_PANEL_HTML`; from your own program or a module). A page already open takes it at its next load.
+- The HTML's script builds the tab in the game's page and talks to your tool's server on 127.0.0.1.
+- `bwr_menu_hide(session, screen, id, hidden)` hides a control the game draws over a menu screen (id 0: the whole screen) while the session wants it hidden (`BWR_CAP_SCREEN`).
+- Python `Session.panel_html_set`, `menu_hide`; .NET `PanelHtmlSet`, `MenuHide`. [A tab on the settings screen](https://github.com/moccohello/bwrapi/blob/main/docs/BUILDING-TOOLS.md#a-tab-on-the-settings-screen), Python [abi_settings_tab.py](https://github.com/moccohello/bwrapi/blob/main/examples/python/abi_settings_tab.py).
+
+### The game's pictures and rule tables without a game
+
+- `bwr_picture_read(game, kind, ids, count, max_side, flags, &pictures)` gives the RGBA pixels of many `BWR_GAME_IMAGE_*` pictures in one call (`BwrPictures`; each `BwrPicture` has its own `status`). `game` is the game's executable or install folder. HD art by default, SD with `BWR_IMAGE_FLAG_SD`; `max_side` scales down (0: as stored). `bwr_picture_release` frees them.
+- `bwr_dat_read(game, sources, &frame)` reads the `BWR_SOURCE_DAT_*` tables from the install's data files; `bwr_release` frees the frame. The icon number of an upgrade or tech is the `icon` column of `BWR_SOURCE_DAT_UPGRADES` or `BWR_SOURCE_DAT_TECH`. Its values are the files' own, without the game's start-of-match change of `target_acquisition_range` and `BWR_COMMAND_SET_DAT` changes, which `bwr_acquire` in a match has.
+- Both need no session, running game or in-game DLL, and read files in the calling thread: keep them off a frame callback.
+- Python `native.picture_read`, `native.dat_read`; .NET static `BwrSession.PictureRead`, `DatRead`. [Drawing and input](https://github.com/moccohello/bwrapi/blob/main/docs/BUILDING-TOOLS.md#drawing-and-input), Python [abi_game_pictures.py](https://github.com/moccohello/bwrapi/blob/main/examples/python/abi_game_pictures.py).
+
+### Events and sounds
+
+- `bwr_events_subscribe` (a mask of `1 << BWR_EVENT_*`) and `bwr_events_poll` give the match's events in order (`BWR_CAP_EVENTS`): units created, destroyed, shown or hidden as the screen draws them, trained, `BWR_EVENT_UNDER_ATTACK`, research, pings. `BWR_EVENT_TRAIN_*` leave out a worker's building and an addon; a hatching egg is `TRAIN_COMPLETE`.
+- `bwr_sound_set` (a WAV file), `bwr_sound_play`, `bwr_sound_stop` play a program's sounds beside the game's (`BWR_CAP_SOUND`).
+- `bwr_sound_rule` and the `BWR_EVENT_GAME_SOUND` event mute, rescale or replace the game's own sounds. They need `BWR_CAP_GAME_SOUNDS`, set only in a game started with `bwr_start`; an attached game gets `BWR_UNSUPPORTED`.
+- Python and .NET: the methods of the same names (`events_subscribe`, `EventsSubscribe`, ...). [Events and sounds](https://github.com/moccohello/bwrapi/blob/main/docs/BUILDING-TOOLS.md#events-and-sounds).
+
+### Start the game, lobby, menus, Battle.net
+
+- `bwr_start` (or `bwr_inject` into a running game), then wait for `bwr_stage` and `bwr_capabilities`.
+- Lobby: `bwr_lobby_create`, `bwr_lobby_set_slot`, `bwr_lobby_move`, `bwr_lobby_start` (single player, LAN, Battle.net). [Stage and lobby](https://github.com/moccohello/bwrapi/blob/main/docs/C-ABI.md#stage-and-lobby), Python [lobby](https://github.com/moccohello/bwrapi/blob/main/examples/python/abi_lobby.py).
+- Menu screens: `bwr_menu_read`, `bwr_menu_press`, `bwr_menu_select`, `bwr_menu_hide`. Each `bwr_menu_read` row has the control's rectangle (`left`, `top`, `right`, `bottom`, game screen pixels) and its type `kind` (`BWR_MENU_KIND_*`). Python [menu screens](https://github.com/moccohello/bwrapi/blob/main/examples/python/abi_menu.py).
+- Battle.net web panels: `bwr_panel_*`.
+- `bwr_match_start` starts a network match of any game type (Melee, Use Map Settings, the team types, Top vs Bottom) from a description every game gets, without the lobby screens. A person and computers work in any game; more than one person needs the relay of `[relay]`. [Starting a match without the lobby](https://github.com/moccohello/bwrapi/blob/main/docs/BUILDING-TOOLS.md#starting-a-match-without-the-lobby), Python [direct match](https://github.com/moccohello/bwrapi/blob/main/examples/python/abi_direct_match.py). The relay is a server the user runs: [relay_server.py](https://github.com/moccohello/bwrapi/blob/main/examples/python/relay_server.py) is one to start from.
+- Several games, each with its own `bwapi.ini` settings: `bwr_start` with `BwrStartOptions.environment` (`BWAPI_CONFIG_<SECTION>__<KEY>` variables) and `BWR_START_FLAG_OTHER_INSTANCES` (Python `start_game(..., environment=, other_instances=True)`, [example](https://github.com/moccohello/bwrapi/blob/main/examples/python/abi_start_instances.py)).
+
+### Result of a match
+
+Subscribe to `BWR_SOURCE_PLAYERS | BWR_SOURCE_GAME` before it ends. Then `bwr_acquire_last` (Python `acquire_last()`, .NET `TryAcquireLast`) gives the last frame of the match that ended last, with `victory` and `local_result` ([example](https://github.com/moccohello/bwrapi/blob/main/examples/python/abi_match_result.py)).
+
+### What a session can do
+
+`bwr_capabilities` bits: `BWR_CAP_COMMANDS`, `CALLBACKS`, `SCREEN`, `CHAT`, `EVERY_FRAME`, `RELAY`, `LAN_TUNNEL`, `SCREEN_PARTS`, `COMPOSER`, `EVENTS`, `SOUND`, `GAME_SOUNDS`, `PANEL_HTML`. Ask before calling. What each bit means and what fails without it: [What this session can do](https://github.com/moccohello/bwrapi/blob/main/docs/BUILDING-TOOLS.md#what-this-session-can-do).
+
+### Anything else
+
+- Launcher, spectator overlay, replay analyzer or training tool: [Building tools](https://github.com/moccohello/bwrapi/blob/main/docs/BUILDING-TOOLS.md) (which interface to pick, what the C ABI covers, the flow from starting the game to the result).
+- Calls not named above: `bwr_subscribe`, `bwr_close`, `bwr_abi_version`, `bwr_last_error`, `bwr_key`, `bwr_mouse`, `bwr_chat_next`, `bwr_file_copy`, `bwr_game_save`, `bwr_lobby_read`, `bwr_lobby_cancel`, `bwr_menu_entry`, `bwr_config_string`, `bwr_config_int`, `bwr_instance_number` (names in other languages: "Names across languages" above).
+- Other C ABI tasks (save a match, copy a file from the game's archives, post keys, read `bwapi.ini`, map triggers, explored tiles): [Find a call by task](https://github.com/moccohello/bwrapi/blob/main/docs/C-ABI.md#find-a-call-by-task). Keys, mouse, saving and copying a file in Python: [example](https://github.com/moccohello/bwrapi/blob/main/examples/python/abi_input.py).
+
+## BWAPI 4.4 bots: pick the path
+
+- Python bot (BWAPI 4.4 API): subclass `bwrapi_bwapi.AIModule`, use `Broodwar`; run `bwrapi-run bot.py --inject`. [Python guide for bots](https://github.com/moccohello/bwrapi/blob/main/bwapi/docs/PYTHON.md), [example](https://github.com/moccohello/bwrapi/blob/main/bwapi/examples/bot.py) (not in the installed package).
+- Existing or new C++ BWAPI 4.4 bot: an x86 AIModule DLL built with the BWAPI 4.4 headers; run `bwrapi-launcher run <bot>.dll`. Headers, `BWAPILIB.lib` and example projects are in `bwapi\` of `bwrapi-bwapi-windows.zip` ([building with them](https://github.com/moccohello/bwrapi/blob/main/bwapi/docs/PORTING.md#build-a-bot-with-the-headers-and-libraries-of-the-zip)). An x86 game loads the bot at the start of the next match; an x64 game runs it in an x86 loader process at once ([Where the bot runs](https://github.com/moccohello/bwrapi/blob/main/bwapi/docs/LAUNCHER.md#where-the-bot-runs)).
+- Moving an old BWAPI 4.4 setup (Chaoslauncher, `bwapi.ini`, `bwapi-data`, client programs, tournament modules): [Moving from BWAPI 4.4](https://github.com/moccohello/bwrapi/blob/main/bwapi/docs/PORTING.md). Every `bwapi.ini` key is in [bwapi.ini](https://github.com/moccohello/bwrapi/blob/main/docs/BWAPI-INI.md), and `ai`, `tournament` and `console_*` in the [compatibility notes](https://github.com/moccohello/bwrapi/blob/main/bwapi/docs/BWAPI-COMPATIBILITY.md#bwapiini).
+
+## Verify it works
+
+Without a game, you can check only that code imports, names resolve (`help()`, the `.pyi` stubs, a type checker such as pyright, or compiling against `bwrapi.h`), and that errors are handled (a nonexistent pid gives status `BWR_GONE`). Everything else needs a running game:
+
+- `native.games()` (`bwr_games`, `BwrSession.Games()`) lists the running games with their PIDs and bit widths; with `bwrapi-bwapi`, `bwrapi-launcher doctor <bot>` also checks a bot's files.
+- `%LOCALAPPDATA%\BWRAPI\<game PID>\bwrapi.log` has what the in-game DLL reports. With the BWAPI server, `bwrapi_bwapi.log` in the same folder shows `[bwapi44] client connected` when a bot connects ([Checking a run](https://github.com/moccohello/bwrapi/blob/main/bwapi/docs/LAUNCHER.md#checking-a-run-and-reading-the-results)).
+- A bot that draws in `onFrame`, or a program or in-game module that calls `bwr_draw`, shows the text on the game screen.
+- Error messages and fixes: [Troubleshooting](https://github.com/moccohello/bwrapi/blob/main/docs/TROUBLESHOOTING.md).
+
+Only attach to a game the user asked you to use: a reader or bot acts on the running StarCraft they may be playing.
+
+## Pitfalls
+
+Core:
+
+- C ABI cells are raw game values: hit points, shields and energy in 1/256 units, supply in half units. A cell that could not be read is the type's sentinel (max for unsigned, min for signed); nothing-there is 0 or BWAPI's None id (228 unit type, 44 tech, 61 upgrade). A table that was not read is NULL. Check the C ABI reference for each column.
+- Type numbers are named: `BWR_UNIT_TYPE_TERRAN_SCV` in C, `abi.UNIT_TYPE_TERRAN_SCV` in Python, `UnitType.TerranScv` in .NET ([Type numbers](https://github.com/moccohello/bwrapi/blob/main/docs/C-ABI.md#type-numbers)).
+- Frames stay valid until `bwr_release` (in Python, until the `FrameLease` is released); use a session from one thread. Loop: `bwr_step` (wait) then `bwr_acquire`, read, `bwr_release`; stop on `BWR_GONE`. Call `step` once after `subscribe` before the first `acquire`, so the frame carries the new tables.
+- C structs with a `size` field take the caller's `sizeof` before the call, input and output alike: `BwrStage stage = { sizeof stage };`. The Python and .NET session methods fill it; raw calls do not.
+- `bwrapi.h` is in the zip's `include\`; in a source checkout `cargo xtask build` generates it.
+- Python exceptions derive from `bwrapi.errors.BwrapiError`: `NativeLibraryError`, `LaunchError` and `NativeCallError` (a failed `Session` call, with its `status`). `NativeCallError` subclasses: `GameExitedError` (`BWR_GONE`), `CallFailedError` (`BWR_FAILED`), `UnsupportedError` (`BWR_UNSUPPORTED`), `NoInGameDllError` (`BWR_NO_DLL`), `OtherGameError` (`BWR_OTHER_GAME`).
+- `BWR_GONE` means only that the game exited: a retry loop stops on it and on nothing else. `BWR_FAILED` has its reason in the message.
+- Only a game BWRAPI started (`bwr_start`, `bwrapi-launcher run --game`), x64 or x86, takes the code patches (`BWR_CAP_EVERY_FRAME`). They matter for callbacks while paused, the turns of `[relay]`, and `bwr_match_start` with more than one person. [What works where](https://github.com/moccohello/bwrapi/blob/main/README.md#what-works-where).
+- The x86 game ends after a very long fast match: [Troubleshooting](https://github.com/moccohello/bwrapi/blob/main/docs/TROUBLESHOOTING.md#the-x86-game-ends-in-a-very-long-fast-match).
+
+BWAPI 4.4 bots:
+
+- AIModule callbacks: `onStart(self)`, `onFrame(self)`, `onEnd(self, isWinner)`, `onUnitCreate(self, unit)` and the other `onUnit*`, `onSendText(self, text)`, `onReceiveText(self, player, text)`, `onPlayerLeft(self, player)`, `onNukeDetect(self, target)`, `onSaveGame(self, gameName)`.
+- `bwrapi-run` without `--inject` waits for a server that someone else injected. `--mode` applies only with `--inject`.
+- Sync mode (default) freezes the game while the bot's `onFrame` runs; keep it short or use `--mode async`. A minimized game window stops the game and the bot.
+- A BWAPI command returns no result ([Command check](https://github.com/moccohello/bwrapi/blob/main/bwapi/docs/BWAPI-COMPATIBILITY.md#command-check)); check later frames. The C ABI returns command results (`bwr_result_poll`, the reason of a failure from `bwr_result_message`).
+- `Broodwar` is usable only while a client is connected to a server; units, players and regions exist from the match start (`onStart`).
+- "None" values are `None_` on the type namespaces (`UnitTypes.None_`, `Positions.None_`). `Position`, `TilePosition` and `WalkPosition` are distinct types.
+- `supplyUsed()` and `supplyTotal()` are in half units, as in BWAPI: divide by 2 to show them.
+- `ServerConnectionError` and `LauncherConfigError` are in `bwrapi_bwapi.errors` and derive from `bwrapi.errors.BwrapiError`.
+- C++ AIModule DLLs and BWAPI client programs must be x86 binaries built with the BWAPI 4.4 headers. `bwrapi-launcher doctor <bot>.dll` checks one: a missing file, a 64-bit DLL, missing exports, a missing runtime DLL or a failed load makes `doctor` return 2 with the loader's message. `run` prints the same as a `[Warning]` and goes on as BWAPI does: the game shows `ERROR: Failed to load the AI Module` and plays the match without the bot. Loader exit codes: [When it does not start](https://github.com/moccohello/bwrapi/blob/main/bwapi/docs/PORTING.md#when-it-does-not-start).
+- In a game BWRAPI attached to, `onFrame` while paused follows the in-game DLL's loop passes, and `onEnd` of a match left early comes after the game left it ([What works where](https://github.com/moccohello/bwrapi/blob/main/bwapi/README.md#what-works-where)).
+- Differences from BWAPI 4.4: [compatibility notes](https://github.com/moccohello/bwrapi/blob/main/bwapi/docs/BWAPI-COMPATIBILITY.md).
+
+## Docs
+
+Core:
+
+- [README](https://github.com/moccohello/bwrapi/blob/main/README.md): overview, what works where, quick start, packages
+- [Building tools](https://github.com/moccohello/bwrapi/blob/main/docs/BUILDING-TOOLS.md): launchers, overlays, analyzers and training tools on the C ABI
+- [C ABI reference](https://github.com/moccohello/bwrapi/blob/main/docs/C-ABI.md): a task-to-call table, functions, status codes, sources and columns, commands, in-game modules, stage and lobby
+- [Python guide](https://github.com/moccohello/bwrapi/blob/main/docs/PYTHON.md): `bwrapi.native`
+- [bwapi.ini](https://github.com/moccohello/bwrapi/blob/main/docs/BWAPI-INI.md): the `bwapi.ini` keys the core reads, the relay's frames, the LAN tunnel, several games
+- [.NET binding](https://github.com/moccohello/bwrapi/blob/main/dotnet/BwrApi.Client/README.md)
+- [FAQ](https://github.com/moccohello/bwrapi/blob/main/docs/FAQ.md) and [Troubleshooting](https://github.com/moccohello/bwrapi/blob/main/docs/TROUBLESHOOTING.md): both products
+- [Architecture](https://github.com/moccohello/bwrapi/blob/main/docs/ARCHITECTURE.md): internal structure and how to add a game build
+- [Contributing](https://github.com/moccohello/bwrapi/blob/main/CONTRIBUTING.md): build, test and release
+- [Changelog](https://github.com/moccohello/bwrapi/blob/main/CHANGELOG.md)
+
+BWAPI 4.4 bots:
+
+- [BWAPI README](https://github.com/moccohello/bwrapi/blob/main/bwapi/README.md): install, quick start, running a bot, license
+- [Python guide for bots](https://github.com/moccohello/bwrapi/blob/main/bwapi/docs/PYTHON.md): the Python BWAPI API, `bwrapi-run`, Python differences
+- [Launcher guide](https://github.com/moccohello/bwrapi/blob/main/bwapi/docs/LAUNCHER.md): launcher commands, where the bot runs, products files
+- [Moving from BWAPI 4.4](https://github.com/moccohello/bwrapi/blob/main/bwapi/docs/PORTING.md): old names, steps for a bot, a client program or a tournament setup, loader exit codes
+- [Compatibility notes](https://github.com/moccohello/bwrapi/blob/main/bwapi/docs/BWAPI-COMPATIBILITY.md): what matches BWAPI 4.4 and what differs, the `bwapi.ini` keys that only the server and the launcher read
+- [BWAPI documentation](https://bwapi.github.io/): names and semantics of the BWAPI 4.4 API

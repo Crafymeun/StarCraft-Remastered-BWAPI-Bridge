@@ -1,0 +1,59 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bwrapi-bwapi"
+dynamic = ["version", "dependencies"]
+description = "BWAPI for StarCraft: Remastered: the BWAPI 4.4 API in Python and a launcher for BWAPI 4.4 bots"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT AND LGPL-3.0-only"
+license-files = ["bwrapi_bwapi/bin/LICENSE", "bwrapi_bwapi/bin/THIRD_PARTY_NOTICES.md", "bwrapi_bwapi/bin/LICENSE-LGPL-3.0.txt", "bwrapi_bwapi/bin/LICENSE-GPL-3.0.txt"]
+authors = [{ name = "BWRAPI" }]
+keywords = ["starcraft", "brood war", "remastered", "bwapi", "bot", "ai"]
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Intended Audience :: Developers",
+  "Operating System :: Microsoft :: Windows :: Windows 10",
+  "Operating System :: Microsoft :: Windows :: Windows 11",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: Games/Entertainment :: Real Time Strategy",
+  "Topic :: Software Development :: Libraries",
+  "Typing :: Typed",
+]
+
+[project.scripts]
+bwrapi-launcher = "bwrapi_bwapi.launcher.__main__:main"
+bwrapi-run = "bwrapi_bwapi.run:main"
+
+[project.urls]
+Homepage = "https://github.com/moccohello/bwrapi"
+Source = "https://github.com/moccohello/bwrapi"
+Documentation = "https://github.com/moccohello/bwrapi/blob/main/bwapi/README.md"
+Issues = "https://github.com/moccohello/bwrapi/issues"
+
+[tool.setuptools.dynamic]
+# `cargo xtask package` writes both files into the copy it builds the wheel from, with the version of the package `bwrapi`.
+version = { file = "VERSION" }
+dependencies = { file = "requirements.txt" }
+
+[tool.setuptools.packages.find]
+include = ["bwrapi_bwapi*"]
+
+[tool.setuptools.package-data]
+# bin/ is not in the source tree: `cargo xtask package` adds it to the copy it builds the wheel from.
+bwrapi_bwapi = ["py.typed", "*.pyi", "bin/*/*.dll", "bin/*/*.exe", "bin/LICENSE", "bin/THIRD_PARTY_NOTICES.md", "bin/LICENSE-LGPL-3.0.txt", "bin/LICENSE-GPL-3.0.txt"]
+"bwrapi_bwapi.launcher" = ["products.sample.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "../../python"]
+
+[tool.distutils.bdist_wheel]
+plat-name = "win_amd64"
