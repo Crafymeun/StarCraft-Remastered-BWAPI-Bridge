@@ -50,4 +50,12 @@ External clients wait for their game's [Injected] pid event and handshake confir
 
 ## Source and runtime
 
+Source in this package:
+
+- [Launcher source](source/launcher/Launcher.cs)
+- [BWRAPI upstream source](source/bwrapi-main)
+- [BWAPI 4.4 compatibility source](source/bwapi44-full/bwapi)
+- [Official BWAPI 4.4 source](source/bwapi44-official/bwapi)
+- [Build notes](source/BUILD.md)
+
 The source directory contains the launcher project and upstream BWAPI/BWRAPI source for rebuild and audit. Build details are in source/BUILD.md. Bot data is intentionally not included; use your own bot folders or the separate full bot bundle.
