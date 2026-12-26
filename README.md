@@ -11,11 +11,10 @@ The Lite package contains the launcher EXE, runtime dependencies, launcher sourc
 
 ## Source
 
-- Our launcher source: SCR_AI_BATTLE_Lite/source/launcher/Launcher.cs
-- Build notes: SCR_AI_BATTLE_Lite/source/BUILD.md
-- Package details: SCR_AI_BATTLE_Lite/README.md
+- Our launcher source: [Launcher.cs](SCR_AI_BATTLE_Lite/source/launcher/Launcher.cs)
+- Build notes: [source/BUILD.md](SCR_AI_BATTLE_Lite/source/BUILD.md)
+- Package details: [SCR_AI_BATTLE_Lite/README.md](SCR_AI_BATTLE_Lite/README.md)
 
-The full v1.0 source package with upstream source is distributed separately in the release assets.
 
 ## Launcher behavior
 
